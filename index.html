@@ -412,11 +412,10 @@
             }
           }
 
-          // 只有吃食物才恢复 stamina，撞线只减
-          const distToLine = distanceToNearestLine(bug.x, bug.y);
-          if (distToLine < 20) {
+          // 撞线就减 stamina（用 collidesWithLines 检测）
+          if (collidesWithLines(bug.x, bug.y)) {
             stamina = Math.max(0, stamina - 3);
-            console.log('COLLISION! distToLine:', distToLine, 'stamina now:', stamina);
+            console.log('COLLISION! stamina now:', stamina);
             if (stamina <= 0) {
               console.log('ENTERING AGITATED');
               bugState.current = STATES.AGITATED;
