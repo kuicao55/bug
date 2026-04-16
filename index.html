@@ -143,6 +143,7 @@
         isDrawing = true;
         currentLine = [{ x: e.clientX, y: e.clientY }];
       } else if (currentTool === 'food') {
+        if (foods.length >= 50) foods.shift();
         foods.push({ x: e.clientX, y: e.clientY, size: 6, eating: false });
       }
     });
@@ -163,6 +164,11 @@
 
     canvas.addEventListener('mouseup', () => {
       if (isDrawing && currentTool === 'pen' && currentLine.length > 1) {
+        if (lines.length >= 100) lines.shift();
+        if (currentLine.length > 200) {
+          const step = Math.ceil(currentLine.length / 200);
+          currentLine = currentLine.filter((_, i) => i % step === 0);
+        }
         lines.push(currentLine);
       }
       isDrawing = false;
@@ -302,8 +308,16 @@
             bug.direction = angle;
             const nextX = bug.x + Math.cos(angle) * bugState.walkSpeed * 0.8;
             const nextY = bug.y + Math.sin(angle) * bugState.walkSpeed * 0.8;
-            bug.x = nextX;
-            bug.y = nextY;
+
+            if (!collidesWithLines(nextX, nextY)) {
+              bug.x = nextX;
+              bug.y = nextY;
+            }
+
+            if (bug.x < 12) { bug.x = 12; bug.direction = randomDirection(); }
+            if (bug.x > canvas.width - 12) { bug.x = canvas.width - 12; bug.direction = randomDirection(); }
+            if (bug.y < 12) { bug.y = 12; bug.direction = randomDirection(); }
+            if (bug.y > canvas.height - 12) { bug.y = canvas.height - 12; bug.direction = randomDirection(); }
 
             if (bugState.timer >= bugState.eatDuration) {
               const idx = foods.indexOf(bug.targetFood);
