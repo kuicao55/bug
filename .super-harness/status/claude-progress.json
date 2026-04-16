@@ -1,0 +1,12 @@
+{
+  "project": "bug",
+  "spec": ".super-harness/specs/2026-04-16-ladybug-design.md",
+  "milestones": [
+    {
+      "id": "milestone-1",
+      "title": "Pixel Ladybug Simulation",
+      "status": "planning",
+      "tasks": []
+    }
+  ]
+}
