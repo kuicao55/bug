@@ -122,12 +122,74 @@
       ctx.restore();
     }
 
-    function render() {
+    const STATES = { IDLE: 'IDLE', WALK: 'WALK', EAT: 'EAT' };
+
+    const bugState = {
+      current: STATES.IDLE,
+      timer: 0,
+      idleDuration: 2000,
+      walkDuration: 3000,
+      eatDuration: 1500,
+      walkSpeed: 1.5,
+    };
+
+    let lastTime = 0;
+
+    function randomDirection() {
+      return Math.random() * Math.PI * 2;
+    }
+
+    function updateBug(dt) {
+      bugState.timer += dt;
+
+      switch (bugState.current) {
+        case STATES.IDLE:
+          if (bugState.timer >= bugState.idleDuration) {
+            bugState.current = STATES.WALK;
+            bugState.timer = 0;
+            bug.direction = randomDirection();
+          }
+          break;
+
+        case STATES.WALK:
+          if (bugState.timer >= bugState.walkDuration) {
+            bugState.current = STATES.IDLE;
+            bugState.timer = 0;
+          } else {
+            bug.x += Math.cos(bug.direction) * bugState.walkSpeed;
+            bug.y += Math.sin(bug.direction) * bugState.walkSpeed;
+            if (bug.x < 12) bug.x = 12;
+            if (bug.x > canvas.width - 12) bug.x = canvas.width - 12;
+            if (bug.y < 12) bug.y = 12;
+            if (bug.y > canvas.height - 12) bug.y = canvas.height - 12;
+          }
+          break;
+
+        case STATES.EAT:
+          if (bugState.timer >= bugState.eatDuration) {
+            bugState.current = STATES.IDLE;
+            bugState.timer = 0;
+          }
+          break;
+      }
+    }
+
+    function gameLoop(timestamp) {
+      const dt = timestamp - lastTime;
+      lastTime = timestamp;
+
+      updateBug(dt);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       drawBug();
       drawBugSpots();
+
+      requestAnimationFrame(gameLoop);
     }
-    render();
+
+    requestAnimationFrame((ts) => {
+      lastTime = ts;
+      requestAnimationFrame(gameLoop);
+    });
   </script>
 </body>
 </html>
