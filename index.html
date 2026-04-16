@@ -399,6 +399,14 @@
               bug.direction = result.angle;
             } else {
               bug.direction = targetAngle + (Math.random() - 0.5) * 1.2;
+              stamina = Math.max(0, stamina - 3);
+              console.log('COLLISION! stamina now:', stamina, 'at', Math.round(bug.x), Math.round(bug.y));
+              if (stamina <= 0) {
+                console.log('ENTERING AGITATED');
+                bugState.current = STATES.AGITATED;
+                bugState.timer = 0;
+                break;
+              }
             }
           } else {
             const nextX = bug.x + Math.cos(targetAngle) * speed;
@@ -409,18 +417,14 @@
               bug.direction = targetAngle;
             } else {
               bug.direction = randomDirection();
-            }
-          }
-
-          // 撞线就减 stamina（用 collidesWithLines 检测）
-          if (collidesWithLines(bug.x, bug.y)) {
-            stamina = Math.max(0, stamina - 3);
-            console.log('COLLISION! stamina now:', stamina);
-            if (stamina <= 0) {
-              console.log('ENTERING AGITATED');
-              bugState.current = STATES.AGITATED;
-              bugState.timer = 0;
-              break;
+              stamina = Math.max(0, stamina - 3);
+              console.log('COLLISION! stamina now:', stamina, 'at', Math.round(bug.x), Math.round(bug.y));
+              if (stamina <= 0) {
+                console.log('ENTERING AGITATED');
+                bugState.current = STATES.AGITATED;
+                bugState.timer = 0;
+                break;
+              }
             }
           }
 
