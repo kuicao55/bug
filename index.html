@@ -371,7 +371,6 @@
             bugState.current = STATES.WALK;
             bugState.timer = 0;
             bug.direction = randomDirection();
-            stamina = 100;
           }
           break;
 
@@ -379,7 +378,6 @@
           if (bugState.timer >= bugState.walkDuration) {
             bugState.current = STATES.IDLE;
             bugState.timer = 0;
-            stamina = 100;
             break;
           }
 
@@ -414,7 +412,7 @@
             }
           }
 
-          // 只要撞到线（距离 < 碰撞半径）就减 stamina
+          // 只有吃食物才恢复 stamina，撞线只减
           const distToLine = distanceToNearestLine(bug.x, bug.y);
           if (distToLine < 20) {
             stamina = Math.max(0, stamina - 3);
@@ -423,8 +421,6 @@
               bugState.timer = 0;
               break;
             }
-          } else {
-            stamina = Math.min(100, stamina + 0.1);
           }
 
           if (hasVisibleFood && canReachFood(bug.x, bug.y, nearest)) {
