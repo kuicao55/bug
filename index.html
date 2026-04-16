@@ -299,6 +299,17 @@
       return false;
     }
 
+    function distanceToNearestLine(x, y) {
+      let minDist = Infinity;
+      for (const line of lines) {
+        for (let i = 0; i < line.length - 1; i++) {
+          const d = distanceToLineSegment(x, y, line[i].x, line[i].y, line[i + 1].x, line[i + 1].y);
+          if (d < minDist) minDist = d;
+        }
+      }
+      return minDist;
+    }
+
     function findNearestFood(x, y) {
       let nearest = null;
       let minDist = Infinity;
@@ -391,17 +402,6 @@
             } else {
               bug.direction = targetAngle + (Math.random() - 0.5) * 1.2;
             }
-
-            if (!canReachFood(bug.x, bug.y, nearest)) {
-              stamina = Math.max(0, stamina - 0.5);
-              if (stamina <= 0) {
-                bugState.current = STATES.AGITATED;
-                bugState.timer = 0;
-                break;
-              }
-            } else {
-              stamina = Math.min(100, stamina + 0.1);
-            }
           } else {
             const nextX = bug.x + Math.cos(targetAngle) * speed;
             const nextY = bug.y + Math.sin(targetAngle) * speed;
@@ -412,6 +412,19 @@
             } else {
               bug.direction = randomDirection();
             }
+          }
+
+          // 只要撞到线（距离 < 碰撞半径）就减 stamina
+          const distToLine = distanceToNearestLine(bug.x, bug.y);
+          if (distToLine < 36) {
+            stamina = Math.max(0, stamina - 0.6);
+            if (stamina <= 0) {
+              bugState.current = STATES.AGITATED;
+              bugState.timer = 0;
+              break;
+            }
+          } else {
+            stamina = Math.min(100, stamina + 0.05);
           }
 
           if (hasVisibleFood && canReachFood(bug.x, bug.y, nearest)) {
