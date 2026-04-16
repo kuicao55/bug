@@ -360,7 +360,13 @@
 
     function updateBug(dt) {
       bugState.timer += dt;
-      staminaBlink = (staminaBlink + dt * 0.01) % (Math.PI * 2);
+      const isAgitated = bugState.current === STATES.AGITATED;
+      staminaBlink = (staminaBlink + dt * (isAgitated ? 0.08 : 0.01)) % (Math.PI * 2);
+
+      // 极慢恢复：每分钟 1 点（约 1/60000 每毫秒）
+      if (stamina < 100) {
+        stamina = Math.min(100, stamina + dt / 60000);
+      }
 
       const { food: nearest, dist: foodDist } = findNearestFood(bug.x, bug.y);
       const hasVisibleFood = nearest && foodDist < ATTRACTION_RADIUS;
@@ -450,7 +456,6 @@
             bugState.current = STATES.WALK;
             bugState.timer = 0;
             bug.direction = randomDirection();
-            stamina = 60;
             bugScale = 1;
             break;
           }
