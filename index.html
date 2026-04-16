@@ -86,6 +86,7 @@
       ctx.save();
       ctx.translate(bug.x, bug.y);
       ctx.rotate(bug.direction + Math.PI / 2);
+      ctx.scale(bugScale, bugScale);
       for (let row = 0; row < BUG_PIXELS.length; row++) {
         for (let col = 0; col < BUG_PIXELS[row].length; col++) {
           const px = BUG_PIXELS[row][col];
@@ -106,6 +107,7 @@
       ctx.save();
       ctx.translate(bug.x, bug.y);
       ctx.rotate(bug.direction + Math.PI / 2);
+      ctx.scale(bugScale, bugScale);
       ctx.fillStyle = '#111';
       for (let row = 0; row < BUG_PIXELS.length; row++) {
         for (let col = 0; col < BUG_PIXELS[row].length; col++) {
@@ -200,16 +202,24 @@
       }
     }
 
-    const STATES = { IDLE: 'IDLE', WALK: 'WALK', EAT: 'EAT' };
+    const STATES = { IDLE: 'IDLE', WALK: 'WALK', AGITATED: 'AGITATED', EATING: 'EATING' };
 
     const bugState = {
       current: STATES.IDLE,
       timer: 0,
       idleDuration: 2000,
-      walkDuration: 3000,
-      eatDuration: 1500,
-      walkSpeed: 1.5,
+      walkDuration: 5000,
+      agitatedDuration: 4000,
+      eatDuration: 800,
+      walkSpeed: 1.8,
+      agitatedSpeed: 2.5,
+      frustrationThreshold: 3,
+      frustration: 0,
+      frustrated: false,
+      eatAnimPhase: 0,
     };
+
+    let bugScale = 1;
 
     let lastTime = 0;
 
@@ -257,10 +267,29 @@
       return { food: nearest, dist: minDist };
     }
 
+    function isPathToFoodBlocked(fromX, fromY, toX, toY) {
+      const steps = 20;
+      for (let s = 1; s <= steps; s++) {
+        const t = s / steps;
+        const checkX = fromX + (toX - fromX) * t;
+        const checkY = fromY + (toY - fromY) * t;
+        if (collidesWithLines(checkX, checkY)) return true;
+      }
+      return false;
+    }
+
+    function canReachFood(x, y, food) {
+      return !isPathToFoodBlocked(x, y, food.x, food.y);
+    }
+
     const ATTRACTION_RADIUS = 500;
+    const EAT_DISTANCE = 40;
 
     function updateBug(dt) {
       bugState.timer += dt;
+
+      const { food: nearest, dist: foodDist } = findNearestFood(bug.x, bug.y);
+      const hasVisibleFood = nearest && foodDist < ATTRACTION_RADIUS;
 
       switch (bugState.current) {
         case STATES.IDLE:
@@ -268,67 +297,139 @@
             bugState.current = STATES.WALK;
             bugState.timer = 0;
             bug.direction = randomDirection();
+            bugState.frustration = 0;
+            bugState.frustrated = false;
           }
           break;
 
         case STATES.WALK: {
-          const { food: nearest, dist } = findNearestFood(bug.x, bug.y);
-          if (nearest && dist < ATTRACTION_RADIUS) {
-            bugState.current = STATES.EAT;
-            bugState.timer = 0;
-            bug.targetFood = nearest;
-            break;
-          }
-
           if (bugState.timer >= bugState.walkDuration) {
             bugState.current = STATES.IDLE;
             bugState.timer = 0;
-          } else {
-            const nextX = bug.x + Math.cos(bug.direction) * bugState.walkSpeed;
-            const nextY = bug.y + Math.sin(bug.direction) * bugState.walkSpeed;
-
-            if (!collidesWithLines(nextX, nextY)) {
-              bug.x = nextX;
-              bug.y = nextY;
-            } else {
-              bug.direction = randomDirection();
-            }
-
-            if (bug.x < 20) { bug.x = 20; bug.direction = randomDirection(); }
-            if (bug.x > canvas.width - 20) { bug.x = canvas.width - 20; bug.direction = randomDirection(); }
-            if (bug.y < 20) { bug.y = 20; bug.direction = randomDirection(); }
-            if (bug.y > canvas.height - 20) { bug.y = canvas.height - 20; bug.direction = randomDirection(); }
+            bugState.frustration = 0;
+            break;
           }
+
+          let targetAngle = bug.direction;
+          let isChasingFood = false;
+
+          if (hasVisibleFood) {
+            targetAngle = Math.atan2(nearest.y - bug.y, nearest.x - bug.x);
+            isChasingFood = true;
+          }
+
+          const speed = bugState.walkSpeed;
+          const nextX = bug.x + Math.cos(targetAngle) * speed;
+          const nextY = bug.y + Math.sin(targetAngle) * speed;
+
+          if (!collidesWithLines(nextX, nextY)) {
+            bug.x = nextX;
+            bug.y = nextY;
+            bug.direction = targetAngle;
+          } else {
+            if (isChasingFood) {
+              bugState.frustration++;
+              if (bugState.frustration >= bugState.frustrationThreshold) {
+                bugState.current = STATES.AGITATED;
+                bugState.timer = 0;
+                bugState.frustration = 0;
+                break;
+              }
+            }
+            bug.direction = randomDirection();
+          }
+
+          if (hasVisibleFood && canReachFood(bug.x, bug.y, nearest)) {
+            if (foodDist < EAT_DISTANCE) {
+              bug.targetFood = nearest;
+              bug.currentFood = nearest;
+              bugState.current = STATES.EATING;
+              bugState.timer = 0;
+              bugState.eatAnimPhase = 0;
+              break;
+            }
+          }
+
+          keepInBounds();
           break;
         }
 
-        case STATES.EAT:
-          if (bug.targetFood) {
-            const angle = Math.atan2(bug.targetFood.y - bug.y, bug.targetFood.x - bug.x);
-            bug.direction = angle;
-            const nextX = bug.x + Math.cos(angle) * bugState.walkSpeed * 0.8;
-            const nextY = bug.y + Math.sin(angle) * bugState.walkSpeed * 0.8;
+        case STATES.AGITATED: {
+          if (bugState.timer >= bugState.agitatedDuration) {
+            bugState.current = STATES.WALK;
+            bugState.timer = 0;
+            bug.direction = randomDirection();
+            break;
+          }
 
+          const pulseSpeed = 3;
+          const t = bugState.timer / bugState.agitatedDuration;
+          bugScale = 1 + Math.sin(bugState.timer * pulseSpeed * 0.01) * 0.15;
+
+          const erraticAngle = bug.direction + Math.sin(bugState.timer * 0.05) * Math.PI;
+          const nextX = bug.x + Math.cos(erraticAngle) * bugState.agitatedSpeed;
+          const nextY = bug.y + Math.sin(erraticAngle) * bugState.agitatedSpeed;
+
+          if (!collidesWithLines(nextX, nextY)) {
+            bug.x = nextX;
+            bug.y = nextY;
+          } else {
+            bug.direction = randomDirection();
+          }
+
+          if (hasVisibleFood && canReachFood(bug.x, bug.y, nearest)) {
+            if (foodDist < EAT_DISTANCE) {
+              bug.targetFood = nearest;
+              bug.currentFood = nearest;
+              bugState.current = STATES.EATING;
+              bugState.timer = 0;
+              bugState.eatAnimPhase = 0;
+              bugScale = 1;
+              break;
+            }
+          }
+
+          keepInBounds();
+          break;
+        }
+
+        case STATES.EATING:
+          if (bug.targetFood) {
+            const pulseSpeed = 8;
+            bugState.eatAnimPhase = (bugState.eatAnimPhase + dt * pulseSpeed * 0.001) % (Math.PI * 2);
+            bugScale = 1 + Math.sin(bugState.eatAnimPhase) * 0.12;
+
+            const foodIdx = foods.indexOf(bug.targetFood);
+            if (foodIdx !== -1) {
+              bug.targetFood.size = Math.max(0, 6 - (bugState.timer / bugState.eatDuration) * 6);
+            }
+
+            const nextX = bug.x + Math.cos(bug.direction) * bugState.walkSpeed * 0.3;
+            const nextY = bug.y + Math.sin(bug.direction) * bugState.walkSpeed * 0.3;
             if (!collidesWithLines(nextX, nextY)) {
               bug.x = nextX;
               bug.y = nextY;
             }
 
-            if (bug.x < 20) { bug.x = 20; bug.direction = randomDirection(); }
-            if (bug.x > canvas.width - 20) { bug.x = canvas.width - 20; bug.direction = randomDirection(); }
-            if (bug.y < 20) { bug.y = 20; bug.direction = randomDirection(); }
-            if (bug.y > canvas.height - 20) { bug.y = canvas.height - 20; bug.direction = randomDirection(); }
-
             if (bugState.timer >= bugState.eatDuration) {
-              const idx = foods.indexOf(bug.targetFood);
-              if (idx !== -1) foods.splice(idx, 1);
+              const fi = foods.indexOf(bug.targetFood);
+              if (fi !== -1) foods.splice(fi, 1);
               bug.targetFood = null;
+              bug.currentFood = null;
               bugState.current = STATES.IDLE;
               bugState.timer = 0;
+              bugScale = 1;
             }
           }
           break;
       }
+    }
+
+    function keepInBounds() {
+      if (bug.x < 20) { bug.x = 20; bug.direction = randomDirection(); }
+      if (bug.x > canvas.width - 20) { bug.x = canvas.width - 20; bug.direction = randomDirection(); }
+      if (bug.y < 20) { bug.y = 20; bug.direction = randomDirection(); }
+      if (bug.y > canvas.height - 20) { bug.y = canvas.height - 20; bug.direction = randomDirection(); }
     }
 
     function gameLoop(timestamp) {
