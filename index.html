@@ -452,7 +452,8 @@
         }
 
         case STATES.AGITATED: {
-          if (bugState.timer >= bugState.agitatedDuration) {
+          // 只有 stamina 恢复到 50 以上才退出 AGITATED
+          if (stamina >= 50) {
             bugState.current = STATES.WALK;
             bugState.timer = 0;
             bug.direction = randomDirection();
@@ -460,18 +461,19 @@
             break;
           }
 
-          bugScale = 1 + Math.sin(bugState.timer * 0.015) * 0.18;
+          // 更剧烈的抖动：更快、更大幅度
+          bugScale = 1 + Math.sin(bugState.timer * 0.03) * 0.25;
 
-          const erraticAngle = bug.direction + Math.sin(bugState.timer * 0.04) * Math.PI * 1.2;
+          // 方向快速乱转，每帧都变
+          const erraticAngle = bug.direction + (Math.random() - 0.5) * Math.PI * 0.8;
           const nextX = bug.x + Math.cos(erraticAngle) * bugState.agitatedSpeed;
           const nextY = bug.y + Math.sin(erraticAngle) * bugState.agitatedSpeed;
 
           if (!collidesWithLines(nextX, nextY)) {
             bug.x = nextX;
             bug.y = nextY;
-          } else {
-            bug.direction = randomDirection();
           }
+          bug.direction = erraticAngle;
 
           if (hasVisibleFood && canReachFood(bug.x, bug.y, nearest)) {
             if (foodDist < EAT_DISTANCE) {
