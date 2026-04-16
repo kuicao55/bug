@@ -414,10 +414,9 @@
 
           // 只有吃食物才恢复 stamina，撞线只减
           const distToLine = distanceToNearestLine(bug.x, bug.y);
-          console.log('WALK frame:', { distToLine, stamina, x: Math.round(bug.x), y: Math.round(bug.y) });
           if (distToLine < 20) {
             stamina = Math.max(0, stamina - 3);
-            console.log('COLLISION! stamina now:', stamina);
+            console.log('COLLISION! distToLine:', distToLine, 'stamina now:', stamina);
             if (stamina <= 0) {
               console.log('ENTERING AGITATED');
               bugState.current = STATES.AGITATED;
