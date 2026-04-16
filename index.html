@@ -288,7 +288,7 @@
     }
 
     function collidesWithLines(x, y) {
-      const collisionRadius = 36;
+      const collisionRadius = 20;
       for (const line of lines) {
         for (let i = 0; i < line.length - 1; i++) {
           if (distanceToLineSegment(x, y, line[i].x, line[i].y, line[i + 1].x, line[i + 1].y) < collisionRadius) {
@@ -416,15 +416,15 @@
 
           // 只要撞到线（距离 < 碰撞半径）就减 stamina
           const distToLine = distanceToNearestLine(bug.x, bug.y);
-          if (distToLine < 36) {
-            stamina = Math.max(0, stamina - 0.6);
+          if (distToLine < 20) {
+            stamina = Math.max(0, stamina - 3);
             if (stamina <= 0) {
               bugState.current = STATES.AGITATED;
               bugState.timer = 0;
               break;
             }
           } else {
-            stamina = Math.min(100, stamina + 0.05);
+            stamina = Math.min(100, stamina + 0.1);
           }
 
           if (hasVisibleFood && canReachFood(bug.x, bug.y, nearest)) {
