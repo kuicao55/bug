@@ -122,6 +122,78 @@
       ctx.restore();
     }
 
+    let currentTool = 'pen';
+    let isDrawing = false;
+    let lines = [];
+    let currentLine = [];
+    let foods = [];
+
+    const toolButtons = document.querySelectorAll('.tool-btn');
+    toolButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        toolButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        currentTool = btn.dataset.tool;
+      });
+    });
+    toolButtons[0].classList.add('active');
+
+    canvas.addEventListener('mousedown', (e) => {
+      if (currentTool === 'pen' || currentTool === 'eraser') {
+        isDrawing = true;
+        currentLine = [{ x: e.clientX, y: e.clientY }];
+      } else if (currentTool === 'food') {
+        foods.push({ x: e.clientX, y: e.clientY, size: 6, eating: false });
+      }
+    });
+
+    canvas.addEventListener('mousemove', (e) => {
+      if (!isDrawing) return;
+      if (currentTool === 'pen') {
+        currentLine.push({ x: e.clientX, y: e.clientY });
+      } else if (currentTool === 'eraser') {
+        const eraseRadius = 20;
+        lines = lines.map(line =>
+          line.filter(pt =>
+            Math.hypot(pt.x - e.clientX, pt.y - e.clientY) > eraseRadius
+          )
+        ).filter(line => line.length > 0);
+      }
+    });
+
+    canvas.addEventListener('mouseup', () => {
+      if (isDrawing && currentTool === 'pen' && currentLine.length > 1) {
+        lines.push(currentLine);
+      }
+      isDrawing = false;
+      currentLine = [];
+    });
+
+    function drawLines() {
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      lines.forEach(line => {
+        if (line.length < 2) return;
+        ctx.beginPath();
+        ctx.moveTo(line[0].x, line[0].y);
+        for (let i = 1; i < line.length; i++) {
+          ctx.lineTo(line[i].x, line[i].y);
+        }
+        ctx.stroke();
+      });
+    }
+
+    function drawFoods() {
+      for (const food of foods) {
+        ctx.beginPath();
+        ctx.arc(food.x, food.y, food.size, 0, Math.PI * 2);
+        ctx.fillStyle = '#4ade80';
+        ctx.fill();
+      }
+    }
+
     const STATES = { IDLE: 'IDLE', WALK: 'WALK', EAT: 'EAT' };
 
     const bugState = {
@@ -180,6 +252,8 @@
 
       updateBug(dt);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
+      drawLines();
+      drawFoods();
       drawBug();
       drawBugSpots();
 
