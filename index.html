@@ -16,6 +16,23 @@
       gap: 8px;
       z-index: 10;
     }
+    #statusbar {
+      position: fixed;
+      top: 16px;
+      right: 16px;
+      width: 120px;
+      height: 14px;
+      border: 1px solid #fff;
+      border-radius: 7px;
+      overflow: hidden;
+      z-index: 10;
+    }
+    #statusfill {
+      height: 100%;
+      width: 100%;
+      background: #fff;
+      transition: width 0.15s ease;
+    }
     .tool-btn {
       background: transparent;
       border: 1px solid #fff;
@@ -37,6 +54,7 @@
     <button class="tool-btn" data-tool="eraser">橡皮</button>
     <button class="tool-btn" data-tool="food">食物</button>
   </div>
+  <div id="statusbar"><div id="statusfill"></div></div>
   <canvas id="canvas"></canvas>
   <script>
     const canvas = document.getElementById('canvas');
@@ -193,6 +211,33 @@
       });
     }
 
+    function drawCurrentLine() {
+      if (!isDrawing || currentTool !== 'pen' || currentLine.length < 2) return;
+      ctx.strokeStyle = 'rgba(255,255,255,0.7)';
+      ctx.lineWidth = 2;
+      ctx.lineCap = 'round';
+      ctx.lineJoin = 'round';
+      ctx.beginPath();
+      ctx.moveTo(currentLine[0].x, currentLine[0].y);
+      for (let i = 1; i < currentLine.length; i++) {
+        ctx.lineTo(currentLine[i].x, currentLine[i].y);
+      }
+      ctx.stroke();
+    }
+
+    function drawStatusBar() {
+      const bar = document.getElementById('statusfill');
+      if (!bar) return;
+      const isAgitated = bugState.current === STATES.AGITATED;
+      const blinkOn = Math.sin(staminaBlink * 8) > 0;
+      bar.style.width = stamina + '%';
+      if (isAgitated && blinkOn) {
+        bar.style.background = '#e63946';
+      } else {
+        bar.style.background = '#fff';
+      }
+    }
+
     function drawFoods() {
       for (const food of foods) {
         ctx.beginPath();
@@ -208,18 +253,19 @@
       current: STATES.IDLE,
       timer: 0,
       idleDuration: 2000,
-      walkDuration: 5000,
-      agitatedDuration: 4000,
-      eatDuration: 800,
-      walkSpeed: 1.8,
-      agitatedSpeed: 2.5,
-      frustrationThreshold: 3,
-      frustration: 0,
-      frustrated: false,
+      walkDuration: 6000,
+      agitatedDuration: 5000,
+      eatDuration: 1000,
+      walkSpeed: 2.0,
+      agitatedSpeed: 3.5,
       eatAnimPhase: 0,
     };
 
+    let stamina = 100;
     let bugScale = 1;
+    let staminaBlink = 0;
+    let currentAngleTry = 0;
+    let tryTimer = 0;
 
     let lastTime = 0;
 
@@ -285,8 +331,25 @@
     const ATTRACTION_RADIUS = 500;
     const EAT_DISTANCE = 40;
 
+    const BYPASS_ANGLES = [0, 0.5, 1.0, 1.5, -0.5, -1.0, -1.5, 2.2, -2.2, 2.8, -2.8];
+
+    function tryMoveToward(targetX, targetY, speed) {
+      const baseAngle = Math.atan2(targetY - bug.y, targetX - bug.x);
+
+      for (const offset of BYPASS_ANGLES) {
+        const angle = baseAngle + offset;
+        const nextX = bug.x + Math.cos(angle) * speed;
+        const nextY = bug.y + Math.sin(angle) * speed;
+        if (!collidesWithLines(nextX, nextY)) {
+          return { x: nextX, y: nextY, angle, success: true };
+        }
+      }
+      return { angle: baseAngle, success: false };
+    }
+
     function updateBug(dt) {
       bugState.timer += dt;
+      staminaBlink = (staminaBlink + dt * 0.01) % (Math.PI * 2);
 
       const { food: nearest, dist: foodDist } = findNearestFood(bug.x, bug.y);
       const hasVisibleFood = nearest && foodDist < ATTRACTION_RADIUS;
@@ -297,8 +360,7 @@
             bugState.current = STATES.WALK;
             bugState.timer = 0;
             bug.direction = randomDirection();
-            bugState.frustration = 0;
-            bugState.frustrated = false;
+            stamina = 100;
           }
           break;
 
@@ -306,7 +368,7 @@
           if (bugState.timer >= bugState.walkDuration) {
             bugState.current = STATES.IDLE;
             bugState.timer = 0;
-            bugState.frustration = 0;
+            stamina = 100;
             break;
           }
 
@@ -319,24 +381,36 @@
           }
 
           const speed = bugState.walkSpeed;
-          const nextX = bug.x + Math.cos(targetAngle) * speed;
-          const nextY = bug.y + Math.sin(targetAngle) * speed;
+          let moved = false;
 
-          if (!collidesWithLines(nextX, nextY)) {
-            bug.x = nextX;
-            bug.y = nextY;
-            bug.direction = targetAngle;
-          } else {
-            if (isChasingFood) {
-              bugState.frustration++;
-              if (bugState.frustration >= bugState.frustrationThreshold) {
+          if (isChasingFood) {
+            const result = tryMoveToward(nearest.x, nearest.y, speed);
+            if (result.success) {
+              bug.x = result.x;
+              bug.y = result.y;
+              bug.direction = result.angle;
+              moved = true;
+              stamina = Math.min(100, stamina + 0.05);
+            } else {
+              stamina = Math.max(0, stamina - 0.3);
+              bug.direction = targetAngle + (Math.random() - 0.5) * 0.8;
+              if (stamina <= 0) {
                 bugState.current = STATES.AGITATED;
                 bugState.timer = 0;
-                bugState.frustration = 0;
                 break;
               }
             }
-            bug.direction = randomDirection();
+          } else {
+            const nextX = bug.x + Math.cos(targetAngle) * speed;
+            const nextY = bug.y + Math.sin(targetAngle) * speed;
+            if (!collidesWithLines(nextX, nextY)) {
+              bug.x = nextX;
+              bug.y = nextY;
+              bug.direction = targetAngle;
+              moved = true;
+            } else {
+              bug.direction = randomDirection();
+            }
           }
 
           if (hasVisibleFood && canReachFood(bug.x, bug.y, nearest)) {
@@ -346,6 +420,7 @@
               bugState.current = STATES.EATING;
               bugState.timer = 0;
               bugState.eatAnimPhase = 0;
+              stamina = Math.min(100, stamina + 25);
               break;
             }
           }
@@ -359,14 +434,14 @@
             bugState.current = STATES.WALK;
             bugState.timer = 0;
             bug.direction = randomDirection();
+            stamina = 60;
+            bugScale = 1;
             break;
           }
 
-          const pulseSpeed = 3;
-          const t = bugState.timer / bugState.agitatedDuration;
-          bugScale = 1 + Math.sin(bugState.timer * pulseSpeed * 0.01) * 0.15;
+          bugScale = 1 + Math.sin(bugState.timer * 0.015) * 0.18;
 
-          const erraticAngle = bug.direction + Math.sin(bugState.timer * 0.05) * Math.PI;
+          const erraticAngle = bug.direction + Math.sin(bugState.timer * 0.04) * Math.PI * 1.2;
           const nextX = bug.x + Math.cos(erraticAngle) * bugState.agitatedSpeed;
           const nextY = bug.y + Math.sin(erraticAngle) * bugState.agitatedSpeed;
 
@@ -385,6 +460,7 @@
               bugState.timer = 0;
               bugState.eatAnimPhase = 0;
               bugScale = 1;
+              stamina = Math.min(100, stamina + 25);
               break;
             }
           }
@@ -397,15 +473,15 @@
           if (bug.targetFood) {
             const pulseSpeed = 8;
             bugState.eatAnimPhase = (bugState.eatAnimPhase + dt * pulseSpeed * 0.001) % (Math.PI * 2);
-            bugScale = 1 + Math.sin(bugState.eatAnimPhase) * 0.12;
+            bugScale = 1 + Math.sin(bugState.eatAnimPhase) * 0.14;
 
             const foodIdx = foods.indexOf(bug.targetFood);
             if (foodIdx !== -1) {
               bug.targetFood.size = Math.max(0, 6 - (bugState.timer / bugState.eatDuration) * 6);
             }
 
-            const nextX = bug.x + Math.cos(bug.direction) * bugState.walkSpeed * 0.3;
-            const nextY = bug.y + Math.sin(bug.direction) * bugState.walkSpeed * 0.3;
+            const nextX = bug.x + Math.cos(bug.direction) * bugState.walkSpeed * 0.25;
+            const nextY = bug.y + Math.sin(bug.direction) * bugState.walkSpeed * 0.25;
             if (!collidesWithLines(nextX, nextY)) {
               bug.x = nextX;
               bug.y = nextY;
@@ -419,6 +495,7 @@
               bugState.current = STATES.IDLE;
               bugState.timer = 0;
               bugScale = 1;
+              stamina = 100;
             }
           }
           break;
@@ -439,9 +516,11 @@
       updateBug(dt);
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       drawLines();
+      drawCurrentLine();
       drawFoods();
       drawBug();
       drawBugSpots();
+      drawStatusBar();
 
       requestAnimationFrame(gameLoop);
     }
