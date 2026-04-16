@@ -381,7 +381,6 @@
           }
 
           const speed = bugState.walkSpeed;
-          let moved = false;
 
           if (isChasingFood) {
             const result = tryMoveToward(nearest.x, nearest.y, speed);
@@ -389,16 +388,19 @@
               bug.x = result.x;
               bug.y = result.y;
               bug.direction = result.angle;
-              moved = true;
-              stamina = Math.min(100, stamina + 0.05);
             } else {
-              stamina = Math.max(0, stamina - 0.3);
-              bug.direction = targetAngle + (Math.random() - 0.5) * 0.8;
+              bug.direction = targetAngle + (Math.random() - 0.5) * 1.2;
+            }
+
+            if (!canReachFood(bug.x, bug.y, nearest)) {
+              stamina = Math.max(0, stamina - 0.5);
               if (stamina <= 0) {
                 bugState.current = STATES.AGITATED;
                 bugState.timer = 0;
                 break;
               }
+            } else {
+              stamina = Math.min(100, stamina + 0.1);
             }
           } else {
             const nextX = bug.x + Math.cos(targetAngle) * speed;
@@ -407,7 +409,6 @@
               bug.x = nextX;
               bug.y = nextY;
               bug.direction = targetAngle;
-              moved = true;
             } else {
               bug.direction = randomDirection();
             }
